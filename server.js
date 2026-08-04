@@ -1,6 +1,7 @@
 import express from 'express';
 import InnerTube from 'innertube.js';
 import cors from 'cors'
+import ytdlp from "yt-dlp-exec";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { Innertube } from '@np-dev/youtubei-js'
@@ -308,12 +309,21 @@ const execFileAsync = promisify(execFile);
 
 async function fetchSong1() {
     try {
-        const { stdout } = await execFileAsync("yt-dlp", [
-            "--no-playlist",
-            "--skip-download",
-            "-J",
+        // const { stdout } = await execFileAsync("yt-dlp", [
+        //     "--no-playlist",
+        //     "--skip-download",
+        //     "-J",
+        //     `https://www.youtube.com/watch?v=${videoId}`,
+        // ]);
+
+        const stdout = await ytdlp(
             `https://www.youtube.com/watch?v=${videoId}`,
-        ]);
+            {
+                dumpSingleJson: true,
+                noPlaylist: true,
+                skipDownload: true,
+            }
+        );
 
         const info = JSON.parse(stdout);
 
@@ -362,7 +372,7 @@ async function fetchNextSong() {
     // const jsonData = JSON.stringify(nextSongData, null, 2);
     const temp = nextSongData.contents.singleColumnWatchNextResults.results.results.contents[2].itemSectionRenderer.contents
     temp.pop();
-    temp.map((item)=>{
+    temp.map((item) => {
         // console.log(item.videoWithContextRenderer)
         delete item.videoWithContextRenderer.shortViewCountText;
         delete item.videoWithContextRenderer.menu;
