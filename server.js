@@ -4,7 +4,7 @@ import cors from 'cors'
 import ytdlp from "yt-dlp-exec";
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { Innertube } from '@np-dev/youtubei-js'
+import { Innertube } from 'youtubei.js';
 
 const app = express();
 app.use(cors()); // Allows your React app to talk to this backend
@@ -154,7 +154,9 @@ async function fetchSearch() {
         // filter?: string,         // Optional: 'song', 'video', 'album', 'artist', 'playlist', 'all'
         // continuation?: string    // Optional: continuation token for pagination
     });
-    const jsonData = JSON.stringify(searchData, null, 2);
+    let searchContent = searchData.contents?.tabbedSearchResultsRenderer.tabs[0].tabRenderer.content.sectionListRenderer.contents
+    searchContent = searchContent.splice(1);
+    const jsonData = JSON.stringify(searchContent, null, 2);
     return jsonData;
 }
 
@@ -192,13 +194,12 @@ app.post('/home/playphone', (req, res) => {
     });
 });
 
-
 app.get("/home/searchPage", (req, res) => {
     fetchSearch().then(jsonData => {
         res.send(jsonData);
     }).catch(error => {
         console.error("Error fetching home data:", error);
-        res.status(500).send("Error fetching home data");
+        res.status(500).send("Error fetching searchPage data");
     });
 });
 
@@ -309,21 +310,25 @@ const execFileAsync = promisify(execFile);
 
 async function fetchSong1() {
     try {
-        // const { stdout } = await execFileAsync("yt-dlp", [
-        //     "--no-playlist",
-        //     "--skip-download",
-        //     "-J",
-        //     `https://www.youtube.com/watch?v=${videoId}`,
-        // ]);
-
-        const stdout = await ytdlp(
+        const { stdout } = await execFileAsync("yt-dlp", [
+            // "--cookies-from-browser",
+            // "chrome",
+            "--extractor-args",
+            "youtube:player_client=android",
+            "--no-playlist",
+            "--skip-download",
+            "-J",
             `https://www.youtube.com/watch?v=${videoId}`,
-            {
-                dumpSingleJson: true,
-                noPlaylist: true,
-                skipDownload: true,
-            }
-        );
+        ]);
+
+        // const stdout = await ytdlp(
+        //     `https://www.youtube.com/watch?v=${videoId}`,
+        //     {
+        //         dumpSingleJson: true,
+        //         noPlaylist: true,
+        //         skipDownload: true,
+        //     }
+        // );
 
         const info = JSON.parse(stdout);
 
@@ -365,22 +370,33 @@ async function fetchLyrics() {
 
 async function fetchNextSong() {
     // const songData = await yt.ytmGetSong('-3vUz7QPljM')
-    const nextSongData = await yt.next({
-        videoId: videoId,     // Video ID for related content
-        //   continuation?: string   // Optional: continuation token for pagination
+    // const nextSongData = await yt.next({
+    //     videoId: videoId,     // Video ID for related content
+    //     //   continuation?: string   // Optional: continuation token for pagination
+    // })
+    // // const jsonData = JSON.stringify(nextSongData, null, 2);
+    // const temp = nextSongData.contents.singleColumnWatchNextResults.results.results.contents[2].itemSectionRenderer.contents
+    // temp.pop();
+    // temp.map((item) => {
+    //     // console.log(item.videoWithContextRenderer)
+    //     delete item.videoWithContextRenderer.shortViewCountText;
+    //     delete item.videoWithContextRenderer.menu;
+    //     delete item.videoWithContextRenderer.thumbnailOverlays;
+    //     delete item.videoWithContextRenderer.channelThumbnail;
+    //     delete item.videoWithContextRenderer.accessibility;
+    // })
+    // return temp;
+
+    const relatedData = await youtube.music.getRelated(videoId);
+    await relatedData.contents[0].contents.map((item) => {
+        delete item.menu;
+        delete item.overlay;
+        delete item.album;
+        delete item.flex_columns[1];
+        delete item.flex_columns[2];
     })
-    // const jsonData = JSON.stringify(nextSongData, null, 2);
-    const temp = nextSongData.contents.singleColumnWatchNextResults.results.results.contents[2].itemSectionRenderer.contents
-    temp.pop();
-    temp.map((item) => {
-        // console.log(item.videoWithContextRenderer)
-        delete item.videoWithContextRenderer.shortViewCountText;
-        delete item.videoWithContextRenderer.menu;
-        delete item.videoWithContextRenderer.thumbnailOverlays;
-        delete item.videoWithContextRenderer.channelThumbnail;
-        delete item.videoWithContextRenderer.accessibility;
-    })
-    return temp;
+
+    return await relatedData.contents[0].contents;
 }
 
 app.get("/home/play", async (req, res) => {
@@ -401,11 +417,11 @@ app.get("/home/play", async (req, res) => {
 
 app.get("/home/playphone", async (req, res) => {
     try {
-        console.time("song")
+        // console.time("song")
         const songData = await fetchSong1();
         // const lyricsData = await fetchLyrics();
         const nextSongData = await fetchNextSong();
-        console.timeEnd("song");
+        // console.timeEnd("song");
 
         res.json({
             songData: songData,
